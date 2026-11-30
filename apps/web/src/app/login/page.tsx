@@ -10,7 +10,7 @@ export default function LoginPage() {
     <main className="bg-muted/40 flex min-h-screen items-center justify-center p-4">
       <Card className="w-full max-w-sm gap-6">
         <CardHeader className="items-center text-center">
-          <BrandLogo className="mb-3 justify-center [&>span:last-child]:text-lg" />
+          <BrandLogo size="lg" className="mb-3 justify-center [&>span:last-child]:text-lg" />
           <CardTitle className="text-2xl font-bold">Iniciá sesión</CardTitle>
           <CardDescription>Ingresá a tu cuenta para continuar</CardDescription>
         </CardHeader>

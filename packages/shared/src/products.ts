@@ -1,8 +1,12 @@
 import { z } from 'zod';
 import { createListQuerySchema, optionalText, type EntityRef } from './common.js';
 
+/** Una URL completa o una imagen propia de la tienda (ej: /products/botin.svg). */
+const imageRefSchema = (message: string) =>
+  z.union([z.url(message), z.string().regex(/^\/[\w\-./]+$/, message)]);
+
 const imageUrlSchema = z
-  .union([z.url('Ingresá una URL válida (https://...)'), z.literal('')])
+  .union([imageRefSchema('Ingresá una URL válida (https://...)'), z.literal('')])
   .transform((value) => value || null)
   .nullable();
 
@@ -125,7 +129,7 @@ const productFields = {
   /** Imagen principal. Si se mandan `images`, la API usa la primera. */
   imageUrl: imageUrlSchema,
   images: z
-    .array(z.url('Imagen con una URL inválida'))
+    .array(imageRefSchema('Imagen con una URL inválida'))
     .max(MAX_PRODUCT_IMAGES, `Máximo ${MAX_PRODUCT_IMAGES} imágenes`),
   gender: z.enum(PRODUCT_GENDERS, { error: 'Género inválido' }).nullable(),
   categoryId: z.number({ error: 'Elegí una categoría' }).int().positive('Elegí una categoría'),

@@ -114,8 +114,9 @@ export function MembershipsPage() {
       <div className="bg-muted/40 text-muted-foreground mb-6 flex gap-3 rounded-xl border p-4 text-sm">
         <Info className="mt-0.5 size-4 shrink-0" />
         <p>
-          Los clientes no se asignan a mano: cada uno entra en el nivel más alto cuyo mínimo ya alcanzó (sumando sus compras no
-          canceladas). El multiplicador se aplica a los <strong className="text-foreground">puntos de lealtad</strong>.
+          Los clientes no se asignan a mano: cada uno entra en el nivel más alto cuyo mínimo ya alcanzó, contando los puntos
+          de sus compras no canceladas (sin multiplicar) más los extra cargados a mano. Después, el multiplicador del nivel se
+          aplica a los <strong className="text-foreground">puntos de lealtad</strong> que suma.
         </p>
       </div>
 
