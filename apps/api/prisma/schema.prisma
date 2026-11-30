@@ -124,11 +124,11 @@ model Discount {
   @@map("discounts")
 }
 
-/// Nivel de membresía: el cliente entra según lo que gastó y el nivel multiplica sus puntos.
+/// Nivel de membresía: el cliente entra según sus puntos (compras + extra, sin multiplicar) y el nivel multiplica lo que suma.
 model MembershipTier {
   id               Int      @id @default(autoincrement())
   name             String   @unique
-  minSpent         Decimal  @map("min_spent") @db.Decimal(12, 2)
+  minPoints        Int      @map("min_points")
   pointsMultiplier Decimal  @default(1) @map("points_multiplier") @db.Decimal(4, 2)
   benefits         String?
   color            String   @default("slate")

@@ -39,15 +39,15 @@ describe('reglas de negocio', () => {
 
   describe('membresías y puntos', () => {
     const tiers = [
-      { id: 1, minSpent: 0 },
-      { id: 2, minSpent: 500_000 },
-      { id: 3, minSpent: 1_000_000 },
+      { id: 1, minPoints: 0 },
+      { id: 2, minPoints: 5_000 },
+      { id: 3, minPoints: 10_000 },
     ];
 
     it('ubica al cliente en el nivel más alto que alcanzó', () => {
       expect(resolveTier(0, tiers)?.id).toBe(1);
-      expect(resolveTier(499_999, tiers)?.id).toBe(1);
-      expect(resolveTier(500_000, tiers)?.id).toBe(2);
+      expect(resolveTier(4_999, tiers)?.id).toBe(1);
+      expect(resolveTier(5_000, tiers)?.id).toBe(2);
       expect(resolveTier(5_000_000, tiers)?.id).toBe(3);
       expect(resolveTier(100, [])).toBeNull();
     });

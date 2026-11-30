@@ -35,7 +35,7 @@ export function CustomersPage() {
   // null = cerrado; 'new' = alta; un cliente = edición.
   const [editing, setEditing] = useState<CustomerResponse | 'new' | null>(null);
   const list = customerHooks.useList({ ...table.query, ...filters });
-  const tiers = membershipHooks.useList({ page: 1, pageSize: 50, sortBy: 'minSpent', sortOrder: 'asc' });
+  const tiers = membershipHooks.useList({ page: 1, pageSize: 50, sortBy: 'minPoints', sortOrder: 'asc' });
 
   const columns = useMemo<Column<CustomerResponse>[]>(
     () => [

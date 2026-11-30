@@ -25,21 +25,21 @@ export class MembershipsService {
     const where: Prisma.MembershipTierWhereInput = query.search
       ? { name: { contains: query.search, mode: 'insensitive' } }
       : {};
-    const [rows, total, allTiers, spent] = await Promise.all([
+    const [rows, total, allTiers, points] = await Promise.all([
       this.prisma.membershipTier.findMany({
         where,
-        orderBy: { [query.sortBy ?? 'minSpent']: query.sortOrder },
+        orderBy: { [query.sortBy ?? 'minPoints']: query.sortOrder },
         ...toPrismaPage(query),
       }),
       this.prisma.membershipTier.count({ where }),
       this.prisma.membershipTier.findMany(),
-      this.customers.spentByCustomer(),
+      this.customers.levelPointsByCustomer(),
     ]);
 
     // Cuántos clientes caen hoy en cada nivel (el nivel depende de todos los demás niveles).
     const counts = new Map<number, number>();
-    const tiers = allTiers.map((tier) => ({ id: tier.id, minSpent: toNumber(tier.minSpent) }));
-    for (const value of spent) {
+    const tiers = allTiers.map((tier) => ({ id: tier.id, minPoints: tier.minPoints }));
+    for (const value of points) {
       const tier = resolveTier(value, tiers);
       if (tier) counts.set(tier.id, (counts.get(tier.id) ?? 0) + 1);
     }
@@ -78,9 +78,9 @@ export class MembershipsService {
       });
       if (sameName) throw new ConflictException(`Ya existe el nivel "${dto.name}"`);
     }
-    if (dto.minSpent !== undefined) {
-      const sameMin = await this.prisma.membershipTier.findFirst({ where: { minSpent: dto.minSpent, ...not } });
-      if (sameMin) throw new ConflictException(`El nivel "${sameMin.name}" ya arranca en ese monto`);
+    if (dto.minPoints !== undefined) {
+      const sameMin = await this.prisma.membershipTier.findFirst({ where: { minPoints: dto.minPoints, ...not } });
+      if (sameMin) throw new ConflictException(`El nivel "${sameMin.name}" ya arranca en esos puntos`);
     }
   }
 }
@@ -89,7 +89,7 @@ function toTierResponse(tier: MembershipTier, customersCount: number): Membershi
   return {
     id: tier.id,
     name: tier.name,
-    minSpent: toNumber(tier.minSpent),
+    minPoints: tier.minPoints,
     pointsMultiplier: toNumber(tier.pointsMultiplier),
     benefits: tier.benefits,
     color: tier.color as TierColor,

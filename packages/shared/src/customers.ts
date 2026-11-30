@@ -62,6 +62,8 @@ export interface CustomerResponse {
   lastOrderAt: string | null;
   tier: MembershipTierRef | null;
   /** Total: los de las compras más los cargados a mano. */
+  /** Puntos que definen el nivel: los de las compras sin multiplicar, más los extra. */
+  levelPoints: number;
   points: number;
   bonusPoints: number;
   /** true si tiene ficha cargada a mano (alta manual o datos editados). */

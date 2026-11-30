@@ -133,9 +133,9 @@ const DISCOUNTS = [
 ] as const;
 
 const TIERS = [
-  { name: 'Bronce', minSpent: 0, pointsMultiplier: 1, color: 'amber', benefits: 'Suma 1 punto cada $1.000 de compra.' },
-  { name: 'Plata', minSpent: 5_000_000, pointsMultiplier: 1.25, color: 'zinc', benefits: 'Puntos x1,25 y envío gratis en compras desde $100.000.' },
-  { name: 'Oro', minSpent: 10_000_000, pointsMultiplier: 1.5, color: 'yellow', benefits: 'Puntos x1,5, envío gratis siempre y acceso anticipado a lanzamientos.' },
+  { name: 'Bronce', minPoints: 0, pointsMultiplier: 1, color: 'amber', benefits: 'Suma 1 punto cada $1.000 de compra.' },
+  { name: 'Plata', minPoints: 5_000, pointsMultiplier: 1.25, color: 'zinc', benefits: 'Puntos x1,25 y envío gratis en compras desde $100.000.' },
+  { name: 'Oro', minPoints: 10_000, pointsMultiplier: 1.5, color: 'yellow', benefits: 'Puntos x1,5, envío gratis siempre y acceso anticipado a lanzamientos.' },
 ] as const;
 
 const ADDRESSES = [

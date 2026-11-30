@@ -30,7 +30,7 @@ interface CustomerRow {
   has_profile: boolean;
 }
 
-type Tier = MembershipTierRef & { minSpent: number };
+type Tier = MembershipTierRef & { minPoints: number };
 
 /** Columnas por las que se puede ordenar (lista cerrada: nunca se interpola lo que manda el cliente). */
 const SORT_COLUMNS = {
@@ -83,8 +83,8 @@ export class CustomersService {
   ) {}
 
   async findAll(query: CustomerListQuery): Promise<PaginatedResponse<CustomerResponse>> {
-    const tiers = await this.getTiers();
-    const where = this.buildWhere(query, tiers);
+    const [tiers, settings] = await Promise.all([this.getTiers(), this.settings.get()]);
+    const where = this.buildWhere(query, tiers, settings.amountPerPoint);
 
     // Los puntos dependen del nivel, así que ese orden se resuelve en memoria.
     if (query.sortBy === 'points') {
@@ -110,10 +110,14 @@ export class CustomersService {
     return paginate(await this.enrich(rows, tiers), total, query);
   }
 
-  /** Gasto de cada cliente: alcanza para contar miembros por nivel. */
-  async spentByCustomer(): Promise<number[]> {
-    const rows = await this.prisma.$queryRaw<{ total_spent: number }[]>`${CUSTOMERS_CTE} SELECT total_spent FROM customers`;
-    return rows.map((row) => row.total_spent);
+  /** Puntos de nivel de cada cliente: alcanza para contar miembros por nivel. */
+  async levelPointsByCustomer(): Promise<number[]> {
+    const [settings, rows] = await Promise.all([
+      this.settings.get(),
+      this.prisma.$queryRaw<{ total_spent: number; bonus_points: number }[]>`
+        ${CUSTOMERS_CTE} SELECT total_spent, bonus_points FROM customers`,
+    ]);
+    return rows.map((row) => levelPoints(row, settings.amountPerPoint));
   }
 
   async loyaltySummary(): Promise<LoyaltySummary> {
@@ -123,11 +127,7 @@ export class CustomersService {
       this.prisma.$queryRaw<{ total_spent: number; bonus_points: number }[]>`
         ${CUSTOMERS_CTE} SELECT total_spent, bonus_points FROM customers`,
     ]);
-    const points = rows.map(
-      (row) =>
-        calculatePoints(row.total_spent, settings.amountPerPoint, resolveTier(row.total_spent, tiers)?.pointsMultiplier ?? 1) +
-        row.bonus_points,
-    );
+    const points = rows.map((row) => totalPoints(row, settings.amountPerPoint, tiers));
     return {
       settings: { loyaltyEnabled: settings.loyaltyEnabled, amountPerPoint: settings.amountPerPoint },
       totalPoints: settings.loyaltyEnabled ? points.reduce((acc, value) => acc + value, 0) : 0,
@@ -177,32 +177,34 @@ export class CustomersService {
     if (profile || sale) throw new ConflictException(`Ya existe un cliente con el correo ${email}: editalo desde el listado`);
   }
 
-  private buildWhere(query: CustomerListQuery, tiers: Tier[]) {
+  private buildWhere(query: CustomerListQuery, tiers: Tier[], amountPerPoint: number) {
     const conditions: Prisma.Sql[] = [];
     if (query.search) {
       const term = `%${query.search}%`;
       conditions.push(Prisma.sql`(name ILIKE ${term} OR email ILIKE ${term})`);
     }
     if (query.tierId) {
-      const sorted = [...tiers].sort((a, b) => a.minSpent - b.minSpent);
+      const sorted = [...tiers].sort((a, b) => a.minPoints - b.minPoints);
       const index = sorted.findIndex((tier) => tier.id === query.tierId);
       if (index === -1) conditions.push(Prisma.sql`false`);
       else {
-        conditions.push(Prisma.sql`total_spent >= ${sorted[index]!.minSpent}`);
+        // Mismo cálculo que levelPoints(), pero en SQL para poder paginar.
+        const points = amountPerPoint > 0 ? Prisma.sql`(floor(total_spent / ${amountPerPoint}) + bonus_points)` : Prisma.sql`bonus_points`;
+        conditions.push(Prisma.sql`${points} >= ${sorted[index]!.minPoints}`);
         const next = sorted[index + 1];
-        if (next) conditions.push(Prisma.sql`total_spent < ${next.minSpent}`);
+        if (next) conditions.push(Prisma.sql`${points} < ${next.minPoints}`);
       }
     }
     return conditions.length ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}` : Prisma.empty;
   }
 
   private async getTiers(): Promise<Tier[]> {
-    const tiers = await this.prisma.membershipTier.findMany({ orderBy: { minSpent: 'asc' } });
+    const tiers = await this.prisma.membershipTier.findMany({ orderBy: { minPoints: 'asc' } });
     return tiers.map((tier) => ({
       id: tier.id,
       name: tier.name,
       color: tier.color as TierColor,
-      minSpent: toNumber(tier.minSpent),
+      minPoints: tier.minPoints,
       pointsMultiplier: toNumber(tier.pointsMultiplier),
     }));
   }
@@ -210,7 +212,8 @@ export class CustomersService {
   private async enrich(rows: CustomerRow[], tiers: Tier[]): Promise<CustomerResponse[]> {
     const settings = await this.settings.get();
     return rows.map((row) => {
-      const tier = resolveTier(row.total_spent, tiers);
+      const level = levelPoints(row, settings.amountPerPoint);
+      const tier = resolveTier(level, tiers);
       return {
         email: row.email,
         name: row.name,
@@ -221,13 +224,27 @@ export class CustomersService {
         customerSince: row.customer_since.toISOString(),
         lastOrderAt: row.last_order_at?.toISOString() ?? null,
         tier: tier && { id: tier.id, name: tier.name, color: tier.color, pointsMultiplier: tier.pointsMultiplier },
-        points:
-          (settings.loyaltyEnabled
-            ? calculatePoints(row.total_spent, settings.amountPerPoint, tier?.pointsMultiplier ?? 1)
-            : 0) + row.bonus_points,
+        levelPoints: level,
+        points: settings.loyaltyEnabled ? totalPoints(row, settings.amountPerPoint, tiers) : row.bonus_points,
         bonusPoints: row.bonus_points,
         hasProfile: row.has_profile,
       };
     });
   }
+}
+
+type PointsRow = Pick<CustomerRow, 'total_spent' | 'bonus_points'>;
+
+/**
+ * Puntos de nivel: los de las compras sin multiplicar, más los cargados a mano.
+ * El nivel sale de acá (no de los puntos multiplicados, que dependen del propio nivel).
+ */
+function levelPoints(row: PointsRow, amountPerPoint: number): number {
+  return calculatePoints(row.total_spent, amountPerPoint) + row.bonus_points;
+}
+
+/** Puntos que ve el cliente: los de las compras multiplicados por su nivel, más los extra. */
+function totalPoints(row: PointsRow, amountPerPoint: number, tiers: Tier[]): number {
+  const tier = resolveTier(levelPoints(row, amountPerPoint), tiers);
+  return calculatePoints(row.total_spent, amountPerPoint, tier?.pointsMultiplier ?? 1) + row.bonus_points;
 }

@@ -7,7 +7,7 @@ import { createResourceApi } from '@/lib/api/resource';
 import { createResourceHooks } from '@/lib/api/resource-hooks';
 import type { ListParams } from '@/lib/api/types';
 
-export type MembershipSortKey = 'minSpent' | 'name';
+export type MembershipSortKey = 'minPoints' | 'name';
 
 export const membershipsApi = createResourceApi<
   MembershipTierResponse,

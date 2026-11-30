@@ -21,7 +21,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { useCrudState } from '@/hooks/use-crud-state';
 import { useTableState } from '@/hooks/use-table-state';
-import { formatCurrency, formatNumber } from '@/lib/format';
+import { formatNumber } from '@/lib/format';
 import { membershipHooks, type MembershipSortKey } from './api';
 import { TierBadge } from './tier-badge';
 
@@ -33,7 +33,7 @@ function toFormValues(tier?: MembershipTierResponse | null): DefaultValues<Creat
   if (!tier) return { name: '', pointsMultiplier: 1, color: 'slate', benefits: '' };
   return {
     name: tier.name,
-    minSpent: tier.minSpent,
+    minPoints: tier.minPoints,
     pointsMultiplier: tier.pointsMultiplier,
     color: tier.color,
     benefits: tier.benefits ?? '',
@@ -41,11 +41,12 @@ function toFormValues(tier?: MembershipTierResponse | null): DefaultValues<Creat
 }
 
 /**
- * Niveles de membresía: cada cliente queda en el nivel más alto que alcanzó con lo que gastó.
+ * Niveles de membresía: cada cliente queda en el nivel más alto que alcanzó con sus puntos
+ * (los de las compras sin multiplicar, más los que se le cargan a mano).
  * No hay que asignarlos a mano y el nivel multiplica los puntos de lealtad.
  */
 export function MembershipsPage() {
-  const table = useTableState<MembershipSortKey>({ sortBy: 'minSpent' });
+  const table = useTableState<MembershipSortKey>({ sortBy: 'minPoints' });
   const crud = useCrudState<MembershipTierResponse>();
   const list = membershipHooks.useList(table.query);
   const create = membershipHooks.useCreate();
@@ -67,11 +68,11 @@ export function MembershipsPage() {
         ),
       },
       {
-        id: 'minSpent',
+        id: 'minPoints',
         header: 'Desde',
-        sortKey: 'minSpent',
+        sortKey: 'minPoints',
         cell: (tier) => (
-          <span className="tabular-nums">{tier.minSpent === 0 ? 'Primera compra' : `${formatCurrency(tier.minSpent)} gastados`}</span>
+          <span className="tabular-nums">{tier.minPoints === 0 ? 'Todos los clientes' : `${formatNumber(tier.minPoints)} puntos`}</span>
         ),
       },
       {
@@ -102,7 +103,7 @@ export function MembershipsPage() {
     <>
       <PageHeader
         title="Membresías"
-        description="Niveles de clientes según lo que compraron, con sus beneficios."
+        description="Niveles de clientes según sus puntos, con sus beneficios."
         actions={
           <Button onClick={crud.openCreate}>
             <Plus /> Nuevo nivel
@@ -172,13 +173,13 @@ function TierFields({ form }: { form: UseFormReturn<CreateMembershipTierInput, u
       <SelectField control={form.control} name="color" label="Color" options={COLOR_OPTIONS} required />
       <NumberField
         control={form.control}
-        name="minSpent"
-        label="Desde (gasto acumulado)"
-        placeholder="Ej: 500000"
+        name="minPoints"
+        label="Desde (puntos)"
+        placeholder="Ej: 5000"
         min={0}
         step="1"
         required
-        description="0 = todos desde la primera compra"
+        description="Puntos de compras sin multiplicar + puntos extra. 0 = todos"
       />
       <NumberField
         control={form.control}

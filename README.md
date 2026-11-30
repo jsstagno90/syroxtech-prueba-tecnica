@@ -23,7 +23,7 @@ Panel administrativo genérico y reutilizable para cualquier e-commerce. Esta de
 | **Estadísticas** _(menú del diseño)_ | Ingresos, ventas, ticket promedio, clientes, cancelaciones y descuentos de los últimos 30 días, 90 días, 12 meses o **entre dos fechas elegidas** (hasta 3 años); serie por día, semana o mes, y cortes por categoría, medio de pago, estado y mejores clientes. |
 | **Descuentos** _(menú del diseño)_ | Cupones de porcentaje o monto fijo con compra mínima, límite de usos y vigencia. Su estado (vigente, programado, vencido, agotado o pausado) se calcula solo, y la API lo vuelve a validar al generar la venta. |
 | **Puntos de lealtad** _(menú del diseño)_ | Regla configurable (1 punto cada $X gastados) y ranking de clientes. Los puntos se calculan sobre las compras no canceladas y la membresía los multiplica. |
-| **Membresías** _(menú del diseño)_ | Niveles (Bronce, Plata, Oro...) con gasto mínimo, multiplicador de puntos y beneficios. Cada cliente cae solo en el nivel que le corresponde. |
+| **Membresías** _(menú del diseño)_ | Niveles (Bronce, Plata, Oro...) con puntos mínimos, multiplicador de puntos y beneficios. Cada cliente cae solo en el nivel que le corresponde según sus puntos de compras (sin multiplicar, para que no sea circular) más los extra cargados a mano. |
 | **Notificaciones** _(menú del diseño)_ | Campanita con las novedades sin leer y página con toda la actividad (ventas nuevas, cambios de estado y cancelaciones), armadas a partir del historial de las ventas. |
 | **Configuración** y **Ayuda** _(menú del diseño)_ | Datos de la tienda (el nombre se ve en el menú) y preguntas frecuentes con buscador. |
 

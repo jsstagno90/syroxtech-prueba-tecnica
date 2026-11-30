@@ -18,7 +18,7 @@ export const TIER_COLOR_LABELS: Record<TierColor, string> = {
 
 const tierObject = z.object({
   name: z.string().trim().min(2, 'Mínimo 2 caracteres').max(40, 'Máximo 40 caracteres'),
-  minSpent: z.number({ error: 'Ingresá un monto' }).min(0, 'No puede ser negativo').max(999_999_999),
+  minPoints: z.number({ error: 'Ingresá los puntos' }).int('Tiene que ser un número entero').min(0, 'No puede ser negativo').max(999_999_999),
   pointsMultiplier: z
     .number({ error: 'Ingresá un multiplicador' })
     .min(1, 'Mínimo x1')
@@ -33,7 +33,7 @@ export const createMembershipTierSchema = tierObject.extend({
   color: tierObject.shape.color.default('slate'),
 });
 export const updateMembershipTierSchema = tierObject.partial();
-export const membershipTierListQuerySchema = createListQuerySchema(['minSpent', 'name'] as const);
+export const membershipTierListQuerySchema = createListQuerySchema(['minPoints', 'name'] as const);
 
 export type CreateMembershipTierInput = z.input<typeof createMembershipTierSchema>;
 export type CreateMembershipTierDto = z.output<typeof createMembershipTierSchema>;
@@ -43,7 +43,7 @@ export type MembershipTierListQuery = z.output<typeof membershipTierListQuerySch
 export interface MembershipTierResponse {
   id: number;
   name: string;
-  minSpent: number;
+  minPoints: number;
   pointsMultiplier: number;
   benefits: string | null;
   color: TierColor;
@@ -55,7 +55,7 @@ export interface MembershipTierResponse {
 
 export type MembershipTierRef = Pick<MembershipTierResponse, 'id' | 'name' | 'color' | 'pointsMultiplier'>;
 
-/** El nivel que corresponde a un gasto: el de mayor mínimo que el cliente ya alcanzó. */
-export function resolveTier<T extends { minSpent: number }>(spent: number, tiers: readonly T[]): T | null {
-  return [...tiers].sort((a, b) => b.minSpent - a.minSpent).find((tier) => spent >= tier.minSpent) ?? null;
+/** El nivel que corresponde a unos puntos: el de mayor mínimo que el cliente ya alcanzó. */
+export function resolveTier<T extends { minPoints: number }>(points: number, tiers: readonly T[]): T | null {
+  return [...tiers].sort((a, b) => b.minPoints - a.minPoints).find((tier) => points >= tier.minPoints) ?? null;
 }
