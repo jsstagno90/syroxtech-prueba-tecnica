@@ -11,6 +11,14 @@ export const storeSettingsSchema = z.object({
   address: optionalText(200),
 });
 
+/** Logo de la tienda: una URL (normalmente la de una imagen subida) o null para volver al de fábrica. */
+const logoSchema = z.url('URL de imagen inválida').nullable();
+
+export const brandingSchema = z
+  .object({ logoUrl: logoSchema, logoIconUrl: logoSchema })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, 'No hay nada para cambiar');
+
 export const loyaltySettingsSchema = z.object({
   loyaltyEnabled: z.boolean(),
   amountPerPoint: z
@@ -21,6 +29,7 @@ export const loyaltySettingsSchema = z.object({
 
 export type StoreSettingsInput = z.input<typeof storeSettingsSchema>;
 export type StoreSettingsDto = z.output<typeof storeSettingsSchema>;
+export type BrandingDto = z.output<typeof brandingSchema>;
 export type LoyaltySettingsInput = z.input<typeof loyaltySettingsSchema>;
 export type LoyaltySettingsDto = z.output<typeof loyaltySettingsSchema>;
 
@@ -29,10 +38,15 @@ export interface StoreSettingsResponse {
   contactEmail: string | null;
   contactPhone: string | null;
   address: string | null;
+  logoUrl: string | null;
+  logoIconUrl: string | null;
   loyaltyEnabled: boolean;
   amountPerPoint: number;
   updatedAt: string;
 }
+
+/** Lo que necesita la pantalla de login (pública) para mostrar la marca. */
+export type StoreBranding = Pick<StoreSettingsResponse, 'storeName' | 'logoUrl' | 'logoIconUrl'>;
 
 /** Puntos de un cliente: 1 cada `amountPerPoint` gastados, multiplicado por su nivel de membresía. */
 export function calculatePoints(spent: number, amountPerPoint: number, multiplier = 1): number {

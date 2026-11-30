@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { LoyaltySettingsDto, StoreSettingsDto, StoreSettingsResponse } from '@admin/shared';
+import type { BrandingDto, LoyaltySettingsDto, StoreBranding, StoreSettingsDto, StoreSettingsResponse } from '@admin/shared';
 import type { StoreSettings } from '../generated/prisma/client.js';
 import { toNumber } from '../common/http/decimal.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -20,7 +20,12 @@ export class SettingsService {
     return toSettingsResponse(row);
   }
 
-  async update(dto: StoreSettingsDto | LoyaltySettingsDto): Promise<StoreSettingsResponse> {
+  async branding(): Promise<StoreBranding> {
+    const { storeName, logoUrl, logoIconUrl } = await this.get();
+    return { storeName, logoUrl, logoIconUrl };
+  }
+
+  async update(dto: StoreSettingsDto | LoyaltySettingsDto | BrandingDto): Promise<StoreSettingsResponse> {
     await this.get();
     return toSettingsResponse(await this.prisma.storeSettings.update({ where: { id: SETTINGS_ID }, data: dto }));
   }
@@ -32,6 +37,8 @@ function toSettingsResponse(row: StoreSettings): StoreSettingsResponse {
     contactEmail: row.contactEmail,
     contactPhone: row.contactPhone,
     address: row.address,
+    logoUrl: row.logoUrl,
+    logoIconUrl: row.logoIconUrl,
     loyaltyEnabled: row.loyaltyEnabled,
     amountPerPoint: toNumber(row.amountPerPoint),
     updatedAt: row.updatedAt.toISOString(),

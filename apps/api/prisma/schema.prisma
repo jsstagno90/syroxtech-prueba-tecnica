@@ -145,6 +145,10 @@ model StoreSettings {
   contactEmail   String?  @map("contact_email")
   contactPhone   String?  @map("contact_phone")
   address        String?
+  /// Logo propio subido desde Configuración (si no hay, se usa el de las variables de entorno).
+  logoUrl        String?  @map("logo_url")
+  /// Versión cuadrada para el menú cerrado (opcional).
+  logoIconUrl    String?  @map("logo_icon_url")
   /// Programa de puntos: 1 punto cada `amountPerPoint` pesos gastados.
   loyaltyEnabled Boolean  @default(true) @map("loyalty_enabled")
   amountPerPoint Decimal  @default(1000) @map("amount_per_point") @db.Decimal(12, 2)

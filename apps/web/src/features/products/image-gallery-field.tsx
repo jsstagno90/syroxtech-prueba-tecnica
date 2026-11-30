@@ -15,9 +15,9 @@ import { ProductThumb } from './product-thumb';
 const MAX_SIDE = 1600;
 const MAX_ORIGINAL_BYTES = 15 * 1024 * 1024;
 
-async function toCompressedDataUrl(file: File): Promise<string> {
+export async function toCompressedDataUrl(file: File, maxSide = MAX_SIDE): Promise<string> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);

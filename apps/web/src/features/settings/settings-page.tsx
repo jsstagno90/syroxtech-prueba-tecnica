@@ -12,6 +12,7 @@ import { useSession } from '@/features/auth/use-session';
 import { applyServerErrors, useZodForm } from '@/hooks/use-zod-form';
 import { formatDateTime } from '@/lib/format';
 import { useStoreSettings, useUpdateStoreSettings } from './api';
+import { LogoCard } from './logo-card';
 
 export function SettingsPage() {
   const settings = useStoreSettings();
@@ -21,10 +22,13 @@ export function SettingsPage() {
     <>
       <PageHeader title="Configuración" description="Datos de la tienda y de tu cuenta." />
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+        <div className="grid content-start gap-6 lg:col-span-2">
           {settings.data ? (
-            // La key remonta el formulario si los datos cambian desde otra pestaña.
-            <StoreForm key={settings.data.updatedAt} settings={settings.data} />
+            <>
+              {/* La key remonta el formulario si los datos cambian desde otra pestaña. */}
+              <StoreForm key={settings.data.updatedAt} settings={settings.data} />
+              <LogoCard settings={settings.data} />
+            </>
           ) : (
             <Skeleton className="h-96 rounded-xl" />
           )}
@@ -89,7 +93,7 @@ function StoreForm({ settings }: { settings: StoreSettingsResponse }) {
           <CardTitle className="flex items-center gap-2">
             <Store className="size-4" /> Datos de la tienda
           </CardTitle>
-          <CardDescription>El nombre se muestra en el menú del panel.</CardDescription>
+          <CardDescription>El nombre se usa si la tienda no tiene logo.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <TextField control={form.control} name="storeName" label="Nombre de la tienda" required className="sm:col-span-2" />
