@@ -3,7 +3,10 @@ import {
   calculateDiscountAmount,
   calculatePoints,
   calculateSaleTotals,
+  createCustomerSchema,
   createProductSchema,
+  statsGranularity,
+  statsQuerySchema,
   getDiscountStatus,
   resolveTier,
 } from '@admin/shared';
@@ -91,6 +94,27 @@ describe('reglas de negocio', () => {
         ],
       });
       expect(result.error?.issues[0]).toMatchObject({ path: ['variants', 1, 'sku'], message: 'SKU repetido' });
+    });
+  });
+
+  describe('clientes', () => {
+    it('el correo se guarda en minúscula, que es lo que lo une con sus ventas', () => {
+      const customer = createCustomerSchema.parse({ email: ' Ana.Perez@Gmail.com ', name: 'Ana Pérez' });
+      expect(customer).toMatchObject({ email: 'ana.perez@gmail.com', bonusPoints: 0, phone: null });
+    });
+  });
+
+  describe('estadísticas por fechas', () => {
+    it('agrupa por día, semana o mes según el largo del período', () => {
+      expect(statsGranularity('2026-11-01', '2026-11-30')).toBe('day');
+      expect(statsGranularity('2026-06-01', '2026-08-31')).toBe('week');
+      expect(statsGranularity('2026-01-01', '2026-11-30')).toBe('month');
+    });
+
+    it('pide las dos fechas y en orden', () => {
+      expect(statsQuerySchema.safeParse({ from: '2026-11-10' }).success).toBe(false);
+      expect(statsQuerySchema.safeParse({ from: '2026-11-10', to: '2026-11-01' }).success).toBe(false);
+      expect(statsQuerySchema.safeParse({ from: '2026-11-01', to: '2026-11-10' }).success).toBe(true);
     });
   });
 });

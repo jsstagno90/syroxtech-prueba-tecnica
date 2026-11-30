@@ -1,6 +1,11 @@
 import type { PaginatedResponse } from '@admin/shared';
 import { apiClient } from './client';
 
+/** Identificador de un registro: un número en casi todos, el correo en Clientes. */
+export type ResourceId = number | string;
+
+const path = (resource: string, id: ResourceId) => `${resource}/${encodeURIComponent(String(id))}`;
+
 /**
  * Cliente CRUD genérico para un recurso REST de la API.
  * `createResourceApi<Category, CreateCategoryDto>('categories')` da list/get/create/update/remove
@@ -12,10 +17,10 @@ export function createResourceApi<TItem, TCreate, TUpdate = Partial<TCreate>, TQ
   return {
     list: (query: TQuery) => apiClient.get<PaginatedResponse<TItem>>(resource, { query }),
     options: () => apiClient.get<TOption[]>(`${resource}/options`),
-    get: (id: number) => apiClient.get<TItem>(`${resource}/${id}`),
+    get: (id: ResourceId) => apiClient.get<TItem>(path(resource, id)),
     create: (data: TCreate) => apiClient.post<TItem>(resource, data),
-    update: (id: number, data: TUpdate) => apiClient.patch<TItem>(`${resource}/${id}`, data),
-    remove: (id: number) => apiClient.delete(`${resource}/${id}`),
+    update: (id: ResourceId, data: TUpdate) => apiClient.patch<TItem>(path(resource, id), data),
+    remove: (id: ResourceId) => apiClient.delete(path(resource, id)),
   };
 }
 

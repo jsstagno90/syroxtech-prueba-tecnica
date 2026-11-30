@@ -4,6 +4,8 @@ import {
   SALE_STATUSES,
   type PaymentMethod,
   type SaleStatus,
+  statsGranularity,
+  todayInStore,
   type StatsQuery,
   type StatsRange,
   type StatsResponse,
@@ -14,12 +16,26 @@ import { PrismaService } from '../prisma/prisma.service.js';
 
 const STORE_TIME_ZONE = 'America/Argentina/Buenos_Aires';
 
-/** Cada rango se agrupa con la granularidad que se lee mejor en un gráfico. */
-const RANGES: Record<StatsRange, { granularity: StatsResponse['granularity']; back: string }> = {
-  '30d': { granularity: 'day', back: '29 days' },
-  '90d': { granularity: 'week', back: '12 weeks' },
-  '12m': { granularity: 'month', back: '11 months' },
+/** "2026-11-30" menos n días, sin pasar por la zona horaria. */
+const minusDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+
+/** Los rangos fijos: desde qué día arrancan y cómo se agrupan. */
+const RANGES: Record<StatsRange, { granularity: StatsResponse['granularity']; from: (today: string) => string }> = {
+  '30d': { granularity: 'day', from: (today) => minusDays(today, 29) },
+  '90d': { granularity: 'week', from: (today) => minusDays(today, 89) },
+  // Del primer día del mes, 11 meses atrás: 12 meses completos contando el actual.
+  '12m': {
+    granularity: 'month',
+    from: (today) => {
+      const [year, month] = today.split('-').map(Number) as [number, number];
+      const start = new Date(Date.UTC(year, month - 12, 1));
+      return start.toISOString().slice(0, 10);
+    },
+  },
 };
+
+/** Inicio de un día de la tienda (Argentina, UTC-3 todo el año) como instante. */
+const startOfStoreDay = (day: string) => new Date(`${day}T00:00:00-03:00`);
 
 const NOT_CANCELLED = { status: { not: 'CANCELLED' } } satisfies Prisma.SaleWhereInput;
 const REVENUE = { paymentStatus: 'PAID', status: { not: 'CANCELLED' } } satisfies Prisma.SaleWhereInput;
@@ -28,31 +44,36 @@ const REVENUE = { paymentStatus: 'PAID', status: { not: 'CANCELLED' } } satisfie
 export class StatsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async get({ range }: StatsQuery): Promise<StatsResponse> {
-    const { granularity, back } = RANGES[range];
+  async get(query: StatsQuery): Promise<StatsResponse> {
+    // Un rango personalizado manda sobre el fijo; la granularidad sale del largo del período.
+    const custom = !!(query.from && query.to);
+    const toDay = custom ? query.to! : todayInStore();
+    const fromDay = custom ? query.from! : RANGES[query.range].from(toDay);
+    const granularity = custom ? statsGranularity(fromDay, toDay) : RANGES[query.range].granularity;
+    const from = startOfStoreDay(fromDay);
+    const until = startOfStoreDay(minusDays(toDay, -1)); // exclusivo: el día siguiente a "hasta"
 
     // Los períodos se arman en la zona de la tienda y se completan los que no tuvieron ventas.
-    const periods = await this.prisma.$queryRaw<{ period: string; start: Date; sales: number; revenue: number }[]>`
+    const periods = await this.prisma.$queryRaw<{ period: string; sales: number; revenue: number }[]>`
       WITH periods AS (
         SELECT generate_series(
-          date_trunc(${granularity}, (now() AT TIME ZONE ${STORE_TIME_ZONE}) - ${back}::interval),
-          date_trunc(${granularity}, now() AT TIME ZONE ${STORE_TIME_ZONE}),
+          date_trunc(${granularity}, ${fromDay}::date::timestamp),
+          date_trunc(${granularity}, ${toDay}::date::timestamp),
           ('1 ' || ${granularity})::interval
         ) AS period
       )
       SELECT
         to_char(p.period, 'YYYY-MM-DD') AS period,
-        p.period AT TIME ZONE ${STORE_TIME_ZONE} AS start,
         count(s.id)::int AS sales,
         coalesce(sum(s.total) FILTER (WHERE s.payment_status::text = 'PAID' AND s.status::text <> 'CANCELLED'), 0)::float AS revenue
       FROM periods p
       LEFT JOIN sales s
         ON date_trunc(${granularity}, (s.created_at AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TIME_ZONE}) = p.period
+        AND s.created_at >= ${from} AND s.created_at < ${until}
       GROUP BY p.period
       ORDER BY p.period`;
 
-    const from = periods[0]!.start;
-    const inRange = { createdAt: { gte: from } } satisfies Prisma.SaleWhereInput;
+    const inRange = { createdAt: { gte: from, lt: until } } satisfies Prisma.SaleWhereInput;
 
     const [count, revenue, customers, discounts, byStatus, byMethod, byCategory, topCustomers] = await Promise.all([
       this.prisma.sale.count({ where: inRange }),
@@ -70,7 +91,7 @@ export class StatsService {
         LEFT JOIN products p ON p.id = i.product_id
         LEFT JOIN categories c ON c.id = p.category_id
         LEFT JOIN categories parent ON parent.id = c.parent_id
-        WHERE s.status::text <> 'CANCELLED' AND s.created_at >= ${from}
+        WHERE s.status::text <> 'CANCELLED' AND s.created_at >= ${from} AND s.created_at < ${until}
         GROUP BY c.id, c.name, parent.name
         ORDER BY revenue DESC
         LIMIT 8`,
@@ -78,7 +99,7 @@ export class StatsService {
         SELECT lower(customer_email) AS email, (array_agg(customer_name ORDER BY created_at DESC))[1] AS name,
           sum(total)::float AS revenue, count(*)::int AS orders
         FROM sales
-        WHERE status::text <> 'CANCELLED' AND created_at >= ${from}
+        WHERE status::text <> 'CANCELLED' AND created_at >= ${from} AND created_at < ${until}
         GROUP BY lower(customer_email)
         ORDER BY revenue DESC
         LIMIT 5`,
@@ -89,7 +110,9 @@ export class StatsService {
     const methodRows = new Map(byMethod.map((row) => [row.paymentMethod, row]));
 
     return {
-      range,
+      range: custom ? 'custom' : query.range,
+      from: fromDay,
+      to: toDay,
       granularity,
       kpis: {
         revenue: revenueTotal,

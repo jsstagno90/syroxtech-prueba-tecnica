@@ -153,6 +153,23 @@ model StoreSettings {
   @@map("store_settings")
 }
 
+/// Datos de un cliente cargados a mano. Los clientes también salen solos de las ventas (por correo):
+/// si hay ficha, sus datos tienen prioridad sobre los de la última venta y sus puntos extra se suman.
+model CustomerProfile {
+  id          Int      @id @default(autoincrement())
+  /// En minúscula: es lo que lo une con sus ventas.
+  email       String   @unique
+  name        String
+  phone       String?
+  notes       String?
+  /// Puntos cargados a mano (pueden ser negativos), además de los que da cada compra.
+  bonusPoints Int      @default(0) @map("bonus_points")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("customer_profiles")
+}
+
 /// Imágenes subidas desde el panel. Se guardan en la base para no depender de un storage externo.
 model UploadedImage {
   id        String   @id @default(uuid()) @db.Uuid

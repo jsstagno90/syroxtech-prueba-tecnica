@@ -2,12 +2,15 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BadgePercent, Ban, DollarSign, ShoppingCart, TrendingUp, Users } from 'lucide-react';
+import { BadgePercent, Ban, CalendarRange, DollarSign, ShoppingCart, TrendingUp, Users } from 'lucide-react';
 import {
   PAYMENT_METHOD_LABELS,
   SALE_STATUS_LABELS,
   STATS_RANGES,
   STATS_RANGE_LABELS,
+  daysBetween,
+  todayInStore,
+  MAX_STATS_DAYS,
   type SaleStatus,
   type StatsRange,
   type StatsResponse,
@@ -17,10 +20,12 @@ import { StatCard } from '@/components/data-display/stat-card';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SalesChart } from '@/features/dashboard/sales-chart';
 import { apiClient } from '@/lib/api/client';
-import { formatCurrency, formatNumber, initials } from '@/lib/format';
+import { formatCurrency, formatDate, formatNumber, initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 /** Colores de estado: los mismos que en Inicio, siempre acompañados del nombre. */
@@ -38,13 +43,44 @@ const PERIOD_TITLE: Record<StatsRange, string> = {
   '12m': 'por mes · últimos 12 meses',
 };
 
+const GRANULARITY_WORD = { day: 'día', week: 'semana', month: 'mes' } as const;
+
+/** "2026-11-01" → "1 nov 2026" (es un día de la tienda, sin hora). */
+const formatDay = (day: string) => formatDate(`${day}T12:00:00-03:00`);
+
+type Mode = StatsRange | 'custom';
+
+interface CustomRange {
+  from: string;
+  to: string;
+}
+
 export function StatsPage() {
-  const [range, setRange] = useState<StatsRange>('12m');
+  const [mode, setMode] = useState<Mode>('12m');
+  // Se completa con el mes en curso al elegir "Personalizado"; se aplica recién al tocar "Ver".
+  const [draft, setDraft] = useState<CustomRange>({ from: '', to: '' });
+  const [applied, setApplied] = useState<CustomRange | null>(null);
+
+  const custom = mode === 'custom' && applied;
+  const params = custom ? { from: applied.from, to: applied.to } : { range: mode === 'custom' ? '12m' : mode };
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ['stats', range],
-    queryFn: () => apiClient.get<StatsResponse>('stats', { query: { range } }),
+    queryKey: ['stats', params],
+    queryFn: () => apiClient.get<StatsResponse>('stats', { query: params }),
     placeholderData: (previous) => previous,
   });
+
+  const draftError = !draft.from || !draft.to
+    ? 'Elegí las dos fechas'
+    : draft.to < draft.from
+      ? '"Hasta" tiene que ser posterior a "desde"'
+      : daysBetween(draft.from, draft.to) > MAX_STATS_DAYS
+        ? 'El rango puede ser de hasta 3 años'
+        : null;
+
+  const periodLabel =
+    data?.range === 'custom'
+      ? `por ${GRANULARITY_WORD[data.granularity]} · del ${formatDay(data.from)} al ${formatDay(data.to)}`
+      : PERIOD_TITLE[(data?.range as StatsRange | undefined) ?? '12m'];
 
   return (
     <>
@@ -53,23 +89,75 @@ export function StatsPage() {
         description="Cómo viene la tienda: ingresos, ventas, clientes y qué se vende más."
         actions={
           <div className="bg-muted inline-flex rounded-lg p-0.5" role="group" aria-label="Período">
-            {STATS_RANGES.map((key) => (
+            {[...STATS_RANGES, 'custom' as const].map((key) => (
               <button
                 key={key}
                 type="button"
-                onClick={() => setRange(key)}
-                aria-pressed={range === key}
+                onClick={() => {
+                  if (key === 'custom' && !draft.from && !draft.to) {
+                    const today = todayInStore();
+                    setDraft({ from: `${today.slice(0, 8)}01`, to: today });
+                  }
+                  setMode(key);
+                }}
+                aria-pressed={mode === key}
                 className={cn(
-                  'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                  range === key ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
+                  'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                  mode === key ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
-                {STATS_RANGE_LABELS[key]}
+                {key === 'custom' ? (
+                  <>
+                    <CalendarRange className="size-3.5" /> Personalizado
+                  </>
+                ) : (
+                  STATS_RANGE_LABELS[key]
+                )}
               </button>
             ))}
           </div>
         }
       />
+
+      {mode === 'custom' && (
+        <form
+          className="bg-card mb-6 flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-end"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!draftError) setApplied({ ...draft });
+          }}
+        >
+          <div className="grid gap-1.5">
+            <Label htmlFor="stats-from">Desde</Label>
+            <Input
+              id="stats-from"
+              type="date"
+              value={draft.from}
+              max={draft.to || undefined}
+              onChange={(event) => setDraft((current) => ({ ...current, from: event.target.value }))}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="stats-to">Hasta</Label>
+            <Input
+              id="stats-to"
+              type="date"
+              value={draft.to}
+              min={draft.from || undefined}
+              onChange={(event) => setDraft((current) => ({ ...current, to: event.target.value }))}
+            />
+          </div>
+          <Button type="submit" disabled={!!draftError}>
+            Ver estadísticas
+          </Button>
+          <p className={cn('text-xs sm:ml-2 sm:self-center', draftError ? 'text-destructive' : 'text-muted-foreground')}>
+            {draftError ??
+              (applied
+                ? `Mostrando del ${formatDay(applied.from)} al ${formatDay(applied.to)}`
+                : 'Elegí el período y tocá "Ver estadísticas". Se agrupa por día, semana o mes según el largo.')}
+          </p>
+        </form>
+      )}
 
       {isError ? (
         <Card>
@@ -103,7 +191,7 @@ export function StatsPage() {
           <SalesChart
             data={data.revenueByPeriod.map((point) => ({ date: point.period, sales: point.sales, revenue: point.revenue }))}
             granularity={data.granularity}
-            periodLabel={PERIOD_TITLE[range]}
+            periodLabel={periodLabel}
           />
 
           <div className="grid gap-6 lg:grid-cols-2">

@@ -1,4 +1,4 @@
-import type { CustomerResponse } from '@admin/shared';
+import type { CreateCustomerDto, CustomerResponse, UpdateCustomerDto } from '@admin/shared';
 import { createResourceApi } from '@/lib/api/resource';
 import { createResourceHooks } from '@/lib/api/resource-hooks';
 import type { ListParams } from '@/lib/api/types';
@@ -9,12 +9,17 @@ export interface CustomerFilters {
   tierId?: number;
 }
 
-/** Solo lectura: los clientes salen de las ventas. */
-export const customersApi = createResourceApi<CustomerResponse, never, never, ListParams<CustomerSortKey> & CustomerFilters>(
-  'customers',
-);
+/** Los clientes se identifican por su correo: es lo que los une con sus ventas. */
+export const customersApi = createResourceApi<
+  CustomerResponse,
+  CreateCustomerDto,
+  UpdateCustomerDto,
+  ListParams<CustomerSortKey> & CustomerFilters
+>('customers');
 
 export const customerHooks = createResourceHooks(customersApi, {
   key: 'customers',
-  messages: { created: '', updated: '', deleted: '' },
+  // Los puntos y los niveles dependen de los clientes.
+  invalidates: ['loyalty', 'memberships'],
+  messages: { created: 'Cliente creado', updated: 'Cliente actualizado', deleted: 'Cliente eliminado' },
 });

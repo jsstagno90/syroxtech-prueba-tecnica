@@ -177,6 +177,7 @@ async function main() {
     prisma.saleStatusHistory.deleteMany(),
     prisma.discount.deleteMany(),
     prisma.membershipTier.deleteMany(),
+    prisma.customerProfile.deleteMany(),
     prisma.saleItem.deleteMany(),
     prisma.sale.deleteMany(),
     prisma.product.deleteMany(),
@@ -228,6 +229,14 @@ async function main() {
     });
     discountIds.set(discount.code, created.id);
   }
+
+  // Un cliente cargado a mano (todavía sin compras) y uno con datos editados y puntos extra.
+  await prisma.customerProfile.createMany({
+    data: [
+      { email: 'florencia.medina@gmail.com', name: 'Florencia Medina', phone: '291 455-7788', notes: 'Se registró en el local. Avisarle cuando entren talles 37.', bonusPoints: 500 },
+      { email: 'jaime.gonzalez@gmail.com', name: 'Jaime González', notes: 'Cliente frecuente: prefiere retirar en el local.', bonusPoints: 1000 },
+    ],
+  });
 
   const categoryIds = new Map<string, number>();
   let parentPosition = 0;

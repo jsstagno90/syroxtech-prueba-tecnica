@@ -1,6 +1,6 @@
 'use client';
 
-import { Eye } from 'lucide-react';
+import { Eye, Pencil } from 'lucide-react';
 import type { CustomerResponse } from '@admin/shared';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -15,10 +15,11 @@ interface CustomerDetailDialogProps {
   customer: CustomerResponse | null;
   onOpenChange: (open: boolean) => void;
   onViewSale: (saleId: number) => void;
+  onEdit: (customer: CustomerResponse) => void;
 }
 
 /** Ficha del cliente: resumen, nivel, puntos y todas sus compras. */
-export function CustomerDetailDialog({ customer, onOpenChange, onViewSale }: CustomerDetailDialogProps) {
+export function CustomerDetailDialog({ customer, onOpenChange, onViewSale, onEdit }: CustomerDetailDialogProps) {
   const sales = saleHooks.useList({
     page: 1,
     pageSize: 50,
@@ -39,20 +40,27 @@ export function CustomerDetailDialog({ customer, onOpenChange, onViewSale }: Cus
                 <Avatar className="size-11">
                   <AvatarFallback>{initials(customer.name)}</AvatarFallback>
                 </Avatar>
-                <div className="grid gap-0.5 text-left">
+                <div className="grid flex-1 gap-0.5 text-left">
                   <DialogTitle>{customer.name}</DialogTitle>
                   <DialogDescription>
                     {customer.email}
                     {customer.phone && ` · ${customer.phone}`}
                   </DialogDescription>
                 </div>
+                <Button variant="outline" size="sm" className="mr-6" onClick={() => onEdit(customer)}>
+                  <Pencil /> Editar
+                </Button>
               </div>
             </DialogHeader>
 
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Stat label="Pedidos" value={formatNumber(customer.ordersCount)} />
               <Stat label="Total gastado" value={formatCurrency(customer.totalSpent)} />
-              <Stat label="Puntos" value={formatNumber(customer.points)} />
+              <Stat
+                label="Puntos"
+                value={formatNumber(customer.points)}
+                hint={customer.bonusPoints ? `${customer.bonusPoints > 0 ? '+' : ''}${formatNumber(customer.bonusPoints)} cargados a mano` : undefined}
+              />
               <div className="grid gap-1 rounded-lg border p-3">
                 <dt className="text-muted-foreground text-xs">Membresía</dt>
                 <dd>
@@ -61,13 +69,19 @@ export function CustomerDetailDialog({ customer, onOpenChange, onViewSale }: Cus
               </div>
             </dl>
             <p className="text-muted-foreground text-xs">
-              Cliente desde el {formatDate(customer.firstOrderAt)} · última compra el {formatDate(customer.lastOrderAt)}
+              Cliente desde el {formatDate(customer.customerSince)} ·{' '}
+              {customer.lastOrderAt ? `última compra el ${formatDate(customer.lastOrderAt)}` : 'todavía no compró'}
             </p>
+            {customer.notes && <p className="bg-muted/50 rounded-lg p-3 text-sm">{customer.notes}</p>}
 
             <div className="grid gap-2">
               <h3 className="text-sm font-semibold">Compras</h3>
               {sales.isLoading ? (
                 <Skeleton className="h-40" />
+              ) : orders.length === 0 ? (
+                <p className="text-muted-foreground rounded-lg border border-dashed py-6 text-center text-sm">
+                  Todavía no tiene compras.
+                </p>
               ) : (
                 <ul className="max-h-72 divide-y overflow-y-auto rounded-lg border">
                   {orders.map((sale) => (
@@ -101,11 +115,12 @@ export function CustomerDetailDialog({ customer, onOpenChange, onViewSale }: Cus
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="grid gap-1 rounded-lg border p-3">
       <dt className="text-muted-foreground text-xs">{label}</dt>
       <dd className="font-semibold tabular-nums">{value}</dd>
+      {hint && <dd className="text-muted-foreground text-[11px]">{hint}</dd>}
     </div>
   );
 }

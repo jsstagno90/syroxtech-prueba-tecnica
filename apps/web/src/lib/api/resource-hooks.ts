@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import type { ResourceApi } from './resource';
+import type { ResourceApi, ResourceId } from './resource';
 
 interface ResourceHooksConfig {
   /** Raíz de las query keys del recurso (ej. "categories"). */
@@ -23,7 +23,7 @@ export function createResourceHooks<TItem, TCreate, TUpdate, TQuery extends obje
   const keys = {
     all: [config.key] as const,
     list: (query: TQuery) => [config.key, 'list', query] as const,
-    detail: (id: number) => [config.key, 'detail', id] as const,
+    detail: (id: ResourceId) => [config.key, 'detail', id] as const,
     options: [config.key, 'options'] as const,
   };
 
@@ -47,7 +47,7 @@ export function createResourceHooks<TItem, TCreate, TUpdate, TQuery extends obje
       });
     },
 
-    useDetail(id: number | undefined) {
+    useDetail(id: ResourceId | undefined) {
       return useQuery({
         queryKey: keys.detail(id ?? 0),
         queryFn: () => api.get(id!),
@@ -73,7 +73,7 @@ export function createResourceHooks<TItem, TCreate, TUpdate, TQuery extends obje
     useUpdate() {
       const invalidate = useInvalidate();
       return useMutation({
-        mutationFn: ({ id, data }: { id: number; data: TUpdate }) => api.update(id, data),
+        mutationFn: ({ id, data }: { id: ResourceId; data: TUpdate }) => api.update(id, data),
         onSuccess: async () => {
           await invalidate();
           toast.success(config.messages.updated);
@@ -84,7 +84,7 @@ export function createResourceHooks<TItem, TCreate, TUpdate, TQuery extends obje
     useRemove() {
       const invalidate = useInvalidate();
       return useMutation({
-        mutationFn: (id: number) => api.remove(id),
+        mutationFn: (id: ResourceId) => api.remove(id),
         onSuccess: async () => {
           await invalidate();
           toast.success(config.messages.deleted);

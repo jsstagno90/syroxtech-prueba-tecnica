@@ -1,6 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   calculatePoints,
+  type CreateCustomerDto,
+  type UpdateCustomerDto,
   resolveTier,
   type CustomerListQuery,
   type CustomerResponse,
@@ -19,10 +21,13 @@ interface CustomerRow {
   email: string;
   name: string;
   phone: string | null;
+  notes: string | null;
   orders_count: number;
   total_spent: number;
-  first_order_at: Date;
-  last_order_at: Date;
+  customer_since: Date;
+  last_order_at: Date | null;
+  bonus_points: number;
+  has_profile: boolean;
 }
 
 type Tier = MembershipTierRef & { minSpent: number };
@@ -36,11 +41,13 @@ const SORT_COLUMNS = {
 } as const;
 
 /**
- * Los clientes salen de las ventas agrupadas por correo (en minúscula).
- * Nombre y teléfono son los de su última compra; gasto y pedidos no cuentan las canceladas.
+ * Los clientes salen de las ventas agrupadas por correo (en minúscula) y de las fichas cargadas a mano.
+ * Un FULL JOIN los une: un cliente puede tener ventas, ficha o las dos.
+ * Si hay ficha, nombre y teléfono salen de ahí; si no, de su última compra.
+ * Gasto y pedidos no cuentan las ventas canceladas.
  */
 const CUSTOMERS_CTE = Prisma.sql`
-  WITH customers AS (
+  WITH from_sales AS (
     SELECT
       lower(customer_email) AS email,
       (array_agg(customer_name ORDER BY created_at DESC))[1] AS name,
@@ -51,6 +58,21 @@ const CUSTOMERS_CTE = Prisma.sql`
       max(created_at) AS last_order_at
     FROM sales
     GROUP BY lower(customer_email)
+  ),
+  customers AS (
+    SELECT
+      coalesce(p.email, s.email) AS email,
+      coalesce(p.name, s.name) AS name,
+      coalesce(p.phone, s.phone) AS phone,
+      p.notes,
+      coalesce(s.orders_count, 0) AS orders_count,
+      coalesce(s.total_spent, 0)::float AS total_spent,
+      coalesce(s.first_order_at, p.created_at) AS customer_since,
+      s.last_order_at,
+      coalesce(p.bonus_points, 0) AS bonus_points,
+      p.id IS NOT NULL AS has_profile
+    FROM from_sales s
+    FULL OUTER JOIN customer_profiles p ON p.email = s.email
   )`;
 
 @Injectable()
@@ -74,35 +96,85 @@ export class CustomersService {
     }
 
     const column = SORT_COLUMNS[query.sortBy ?? 'lastOrderAt'];
+    // Los que todavía no compraron van al final al ordenar por última compra.
     const direction = query.sortBy && query.sortOrder === 'asc' ? 'ASC' : 'DESC';
     const { skip, take } = toPrismaPage(query);
     const [rows, [{ total }]] = await Promise.all([
       this.prisma.$queryRaw<CustomerRow[]>`
         ${CUSTOMERS_CTE}
         SELECT * FROM customers ${where}
-        ORDER BY ${Prisma.raw(`${column} ${direction}`)}, email ASC
+        ORDER BY ${Prisma.raw(`${column} ${direction} NULLS LAST`)}, email ASC
         LIMIT ${take} OFFSET ${skip}`,
       this.prisma.$queryRaw<{ total: number }[]>`${CUSTOMERS_CTE} SELECT count(*)::int AS total FROM customers ${where}`,
     ]);
     return paginate(await this.enrich(rows, tiers), total, query);
   }
 
-  /** Gasto de cada cliente: alcanza para contar miembros por nivel y sumar puntos. */
+  /** Gasto de cada cliente: alcanza para contar miembros por nivel. */
   async spentByCustomer(): Promise<number[]> {
     const rows = await this.prisma.$queryRaw<{ total_spent: number }[]>`${CUSTOMERS_CTE} SELECT total_spent FROM customers`;
     return rows.map((row) => row.total_spent);
   }
 
   async loyaltySummary(): Promise<LoyaltySummary> {
-    const [settings, tiers, spent] = await Promise.all([this.settings.get(), this.getTiers(), this.spentByCustomer()]);
-    const points = spent.map((value) =>
-      calculatePoints(value, settings.amountPerPoint, resolveTier(value, tiers)?.pointsMultiplier ?? 1),
+    const [settings, tiers, rows] = await Promise.all([
+      this.settings.get(),
+      this.getTiers(),
+      this.prisma.$queryRaw<{ total_spent: number; bonus_points: number }[]>`
+        ${CUSTOMERS_CTE} SELECT total_spent, bonus_points FROM customers`,
+    ]);
+    const points = rows.map(
+      (row) =>
+        calculatePoints(row.total_spent, settings.amountPerPoint, resolveTier(row.total_spent, tiers)?.pointsMultiplier ?? 1) +
+        row.bonus_points,
     );
     return {
       settings: { loyaltyEnabled: settings.loyaltyEnabled, amountPerPoint: settings.amountPerPoint },
       totalPoints: settings.loyaltyEnabled ? points.reduce((acc, value) => acc + value, 0) : 0,
       customersWithPoints: settings.loyaltyEnabled ? points.filter((value) => value > 0).length : 0,
     };
+  }
+
+  /** Alta manual. Si el correo ya tiene ventas, se avisa: ese cliente ya existe y se edita. */
+  async create(dto: CreateCustomerDto): Promise<CustomerResponse> {
+    await this.assertNotExists(dto.email);
+    await this.prisma.customerProfile.create({ data: dto });
+    return this.findOne(dto.email);
+  }
+
+  /**
+   * Edita la ficha. Un cliente que solo salía de sus ventas todavía no tiene ficha:
+   * se crea en ese momento, partiendo de los datos de su última compra.
+   */
+  async update(email: string, dto: UpdateCustomerDto): Promise<CustomerResponse> {
+    const current = await this.findOne(email);
+    await this.prisma.customerProfile.upsert({
+      where: { email },
+      update: dto,
+      create: {
+        email,
+        name: dto.name ?? current.name,
+        phone: dto.phone !== undefined ? dto.phone : current.phone,
+        notes: dto.notes ?? null,
+        bonusPoints: dto.bonusPoints ?? 0,
+      },
+    });
+    return this.findOne(email);
+  }
+
+  async findOne(email: string): Promise<CustomerResponse> {
+    const rows = await this.prisma.$queryRaw<CustomerRow[]>`${CUSTOMERS_CTE} SELECT * FROM customers WHERE email = ${email}`;
+    if (!rows.length) throw new NotFoundException(`No hay ningún cliente con el correo ${email}`);
+    const [customer] = await this.enrich(rows, await this.getTiers());
+    return customer!;
+  }
+
+  private async assertNotExists(email: string) {
+    const [profile, sale] = await Promise.all([
+      this.prisma.customerProfile.findUnique({ where: { email }, select: { id: true } }),
+      this.prisma.sale.findFirst({ where: { customerEmail: { equals: email, mode: 'insensitive' } }, select: { id: true } }),
+    ]);
+    if (profile || sale) throw new ConflictException(`Ya existe un cliente con el correo ${email}: editalo desde el listado`);
   }
 
   private buildWhere(query: CustomerListQuery, tiers: Tier[]) {
@@ -143,14 +215,18 @@ export class CustomersService {
         email: row.email,
         name: row.name,
         phone: row.phone,
+        notes: row.notes,
         ordersCount: row.orders_count,
         totalSpent: row.total_spent,
-        firstOrderAt: row.first_order_at.toISOString(),
-        lastOrderAt: row.last_order_at.toISOString(),
+        customerSince: row.customer_since.toISOString(),
+        lastOrderAt: row.last_order_at?.toISOString() ?? null,
         tier: tier && { id: tier.id, name: tier.name, color: tier.color, pointsMultiplier: tier.pointsMultiplier },
-        points: settings.loyaltyEnabled
-          ? calculatePoints(row.total_spent, settings.amountPerPoint, tier?.pointsMultiplier ?? 1)
-          : 0,
+        points:
+          (settings.loyaltyEnabled
+            ? calculatePoints(row.total_spent, settings.amountPerPoint, tier?.pointsMultiplier ?? 1)
+            : 0) + row.bonus_points,
+        bonusPoints: row.bonus_points,
+        hasProfile: row.has_profile,
       };
     });
   }
